@@ -12,8 +12,15 @@ namespace mandelbrot {
 
 static auto MakeComputeSender(RenderSettings settings, ViewPort viewport) {
     static AvrTimeCounter time_counter;
-    return /* Ваш код для вычисления количества итераций, фрактала Мандельброта здесь */ |
-           ex::then([](FrameBuffer *fb) {
+    return ex::then([&](FrameBuffer *fb) {
+               time_counter.start();
+               auto to_complex = Pixel2DToComplex(fb.w, fb.h, viewport, settings.width, settings.height);
+               std::uint32_t iterations =
+                   CalculateIterationsForPoint(to_complex, settings.max_iterations, settings.escape_radius);
+                RgbColor rgb_color = IterationsToColor(iterations, settings.max_iterations);
+
+           }) |
+           ex::then([&](FrameBuffer *fb) {
                time_counter.End();
                if (time_counter.Count() % 10 == 0) {
                    std::println("\nAverage compute time: {} ms over {} frames", time_counter.GetAvr(),
