@@ -6,14 +6,15 @@
 
 #include <SFML/Graphics.hpp>
 
-#include <exec/any_sender_of.hpp>
-#include <exec/repeat_effect_until.hpp>
+// #include <exec/any_sender_of.hpp>
+#include <exec/repeat_until.hpp>
 #include <exec/static_thread_pool.hpp>
 #include <stdexec/execution.hpp>
 
 #include "mandelbrot_sender.hpp"
 #include "sfml_display_sender.hpp"
 #include "sfml_events_handler.hpp"
+#include "sfml_receiver.hpp"
 #include "types_sfml.hpp"
 
 using namespace std::chrono_literals;
@@ -25,7 +26,9 @@ public:
     static constexpr float FRAME_TIME_MS = 1000.0f / TARGET_FPS;
 
     explicit WaitForFPS(FrameClock &frame_clock, unsigned int target_fps)
-        : frame_clock_(frame_clock), frame_time_(1s / target_fps) {}
+        : frame_clock_(frame_clock), frame_time_(1s / target_fps) {
+        frame_clock_.Reset();
+    }
 
     void operator()() {
         auto cur_frame_duration = frame_clock_.GetFrameTime();
@@ -59,11 +62,33 @@ public:
                    }));
         ex::sync_wait(std::move(initialize));
 
-        auto process_frame = ex::just(); // Ваш код здесь
+        auto process_frame = ex::on(sfml_sched, ex::just() | ex::let_value([ this, sfml_sched ]() -> stdexec::sender auto {
+            SfmlEventHandler sfml_handler(state_->window, state_->render_settings, state_->app_state);
+            auto op_state = sfml_handler.connect(FrameReceiver{});
+            ex::start(op_state);
 
-        auto repeated_pipeline = std::move(process_frame) | ex::then([this] { return state_->app_state.should_exit; }) |
-                                 exec::repeat_effect_until();
-        ex::sync_wait(std::move(repeated_pipeline));
+            // if (!state_->app_state.need_rerender) {
+            //     return ex::just(&state_->fb) |  ex::then([this](FrameBuffer*) {});
+            // }
+
+            state_->app_state.need_rerender = false;
+
+            return ex::on(sfml_sched, ex::just(&state_->fb) | 
+                              mandelbrot::MakeComputeSender(state_->render_settings, state_->app_state.viewport) |
+                              render::MakeSfmlDisplaySender(*state_) | ex::then([this](FrameBuffer *fb) {
+                                  WaitForFPS fps_waiter(state_->frame_clock, 60);
+                                  fps_waiter();
+                                  return;
+                              }));
+        }));
+
+        // auto repeated_pipeline = exec::repeat_effect_until(process_frame,
+        //                                                    [this]() -> bool {
+        //     return state_->app_state.should_exit; });
+            
+        while (!state_->app_state.should_exit) {
+            ex::sync_wait(process_frame);
+        }
     }
 
 private:

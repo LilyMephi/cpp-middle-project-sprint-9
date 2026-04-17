@@ -8,7 +8,7 @@ namespace render {
 
 static auto MakeSfmlDisplaySender(SfmlState &st) {
     static AvrTimeCounter time_counter;
-    return ex::then([&](FrameBuffer *fb) {
+    return ex::then([&](FrameBuffer* fb) {
         time_counter.Start();
         st.texture.update(fb->rgba.data());
 
@@ -20,6 +20,7 @@ static auto MakeSfmlDisplaySender(SfmlState &st) {
         if (time_counter.Count() % 10 == 0) {
             std::println("Average display time: {} ms over {} frames", time_counter.GetAvr(), time_counter.Count());
         }
+        return fb;
     });
 }
 }  // namespace render

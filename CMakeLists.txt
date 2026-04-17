@@ -64,16 +64,12 @@ file(GLOB TEST_SRC_FILES "${CMAKE_SOURCE_DIR}/tests/*.cpp")
 
 add_executable(${PROJECT_NAME}_tests "${TEST_SRC_FILES}")
 target_link_libraries(${PROJECT_NAME}_tests PRIVATE
-    ${PROJECT_NAME}_imp
     GTest::GTest
     GTest::Main
-    STDEXEC::stdexec
     sfml-graphics sfml-window sfml-system)
 
 target_include_directories(${PROJECT_NAME}_tests PUBLIC 
-    ${CMAKE_CURRENT_SOURCE_DIR}/include
-    ${stdexec_SOURCE_DIR}/include
-    ${matplotplusplus_SOURCE_DIR}/source)
+    ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 # Включаем тестирование
 enable_testing()
