@@ -85,6 +85,7 @@ public:
         // auto repeated_pipeline = exec::repeat_effect_until(process_frame,
         //                                                    [this]() -> bool {
         //     return state_->app_state.should_exit; });
+            
         while (!state_->app_state.should_exit) {
             ex::sync_wait(process_frame);
         }
