@@ -6,8 +6,8 @@
 
 #include <SFML/Graphics.hpp>
 
-#include <exec/any_sender_of.hpp>
-#include <exec/repeat_effect_until.hpp>
+// #include <exec/any_sender_of.hpp>
+#include <exec/repeat_until.hpp>
 #include <exec/static_thread_pool.hpp>
 #include <stdexec/execution.hpp>
 
@@ -27,8 +27,8 @@ public:
 
     explicit WaitForFPS(FrameClock &frame_clock, unsigned int target_fps)
         : frame_clock_(frame_clock), frame_time_(1s / target_fps) {
-            frame_clock_.Reset();
-        }
+        frame_clock_.Reset();
+    }
 
     void operator()() {
         auto cur_frame_duration = frame_clock_.GetFrameTime();
@@ -61,21 +61,31 @@ public:
                            RenderSettings{.width = 800, .height = 600, .max_iterations = 100, .escape_radius = 2.0});
                    }));
         ex::sync_wait(std::move(initialize));
-        auto comuter_sender = MakeComputeSender(state_->render_settings, state_->app_state->viewport)
+        // ex::sender auto comuter_sender =
+        //     mandelbrot::MakeComputeSender(state_->render_settings, state_->app_state.viewport);
         //  нужно ли тут  ex::on(sfml_sched, ???
-        // auto process_frame = ex::on(sfml_sched, ex::just() | ex::then([this]() {
-        //                                             SfmlEventHandler sfml_handler(
-        //                                                 state_->window, state_->render_settings, state_->app_state);
-        //                                             auto sgml_handler_state = sfml_handler.connect(FrameReceiver{});
-        //                                             ex::start(std::move(sgml_handler_state));
-        //                                             if (!state_->app_state.need_rerender)
-        //                                                 return ex::empty_sender<>{};
-        //                                             auto comuter_sender = MakeComputeSender(state_->render_settings, state_->app_state->viewport);
-        //                                             auto display_sender = MakeSfmlDisplaySender(state_);
-        //                                         }));
+        auto process_frame = ex::on(
+            sfml_sched, ex::just(state_->fb) | ex::let_value([ this, compute_sched ](auto &&) -> stdexec::sender auto{
+                            SfmlEventHandler sfml_handler(state_->window, state_->render_settings, state_->app_state);
+                            auto op_state = sfml_handler.connect(FrameReceiver{});
+                            ex::start(op_state);
 
-        auto repeated_pipeline = std::move(process_frame) | ex::then([this] { return state_->app_state.should_exit; }) |
-                                 exec::repeat_effect_until();
+                            if (!state_->app_state.need_rerender) {
+                                return ex::just() | ex::then([](auto &&) {});
+                            }
+
+                            state_->app_state.need_rerender = false;
+
+                            return mandelbrot::MakeComputeSender(state_->render_settings, state_->app_state.viewport) |
+                                   render::MakeSfmlDisplaySender(*state_) | ex::then([this]() {
+                                       WaitForFPS fps_waiter(state_->frame_clock, 60);
+                                       fps_waiter();
+                                       return;
+                                   });
+                        }));
+
+        auto repeated_pipeline =
+            process_frame | ex::then([this]() { return state_->app_state.should_exit; }) | exec::repeat_effect_until();
         ex::sync_wait(std::move(repeated_pipeline));
     }
 

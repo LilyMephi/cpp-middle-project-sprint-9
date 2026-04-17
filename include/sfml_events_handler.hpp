@@ -13,6 +13,7 @@ public:
         sf::RenderWindow &window_;
         RenderSettings render_settings_;
         AppState &state_;
+        float last_zoom_time_ = 0.0f;
 
         static constexpr float ZOOM_INTERVAL_MS = 100.0f;
 
@@ -24,8 +25,8 @@ public:
             HandleEvents();
             if (state_.should_exit)
                 ex::set_stopped(std::move(receiver_));
-            return;
-            ex::set_value(std::move(receiver_));
+            else
+                ex::set_value(std::move(receiver_));
         }
 
     private:
@@ -52,11 +53,12 @@ public:
                     break;
                 case sf::Event::MouseWheelScrolled:
                     sf::Vector2i mouse_pos = sf::Mouse::getPosition(window_);
-                    HandleAutoZoom(event.mouseWheelScroll);
+                    HandleAutoZoom();
                     break;
                 default:
                     break;
                 }
+                HandleAutoZoom();
             }
         }
 
@@ -136,17 +138,19 @@ public:
             const double new_width = state_.viewport.width() * zoom_factor;
             const double new_height = state_.viewport.height() * zoom_factor;
 
-            state_.viewport.x_min = target_x - new_width * zoom_factor;
-            state_.viewport.x_max = target_x + new_width * zoom_factor;
-            state_.viewport.y_min = target_y - new_height * zoom_factor;
+            state_.viewport.x_min = target_x - new_width * 0.5;
+            state_.viewport.x_max = target_x + new_width * 0.5;
+            state_.viewport.y_min = target_y - new_height * 0.5;
             state_.viewport.y_max = target_y + new_height * 0.5;
+
+            state_.need_rerender = true;
+            state_.zoom_clock.restart();
         }
     };
 
     sf::RenderWindow &window_;
     RenderSettings render_settings_;
     AppState &state_;
-    float last_zoom_time_ = 0.0f;
 
     SfmlEventHandler(sf::RenderWindow &window, RenderSettings render_settings, AppState &state)
         : window_{window}, render_settings_{render_settings}, state_{state} {}
@@ -161,6 +165,6 @@ public:
 
     template <class Env>
     static constexpr auto get_completion_signatures(Env) noexcept {
-        return ex::completion_signatures<ex::set_value_t()>();
+        return ex::completion_signatures<ex::set_value_t(), ex::set_stopped_t()>();
     }
 };
