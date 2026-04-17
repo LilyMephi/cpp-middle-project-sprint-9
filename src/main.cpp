@@ -61,32 +61,33 @@ public:
                            RenderSettings{.width = 800, .height = 600, .max_iterations = 100, .escape_radius = 2.0});
                    }));
         ex::sync_wait(std::move(initialize));
-        // ex::sender auto comuter_sender =
-        //     mandelbrot::MakeComputeSender(state_->render_settings, state_->app_state.viewport);
-        //  нужно ли тут  ex::on(sfml_sched, ???
-        auto process_frame = ex::on(
-            sfml_sched, ex::just(state_->fb) | ex::let_value([ this, compute_sched ](auto &&) -> stdexec::sender auto{
-                            SfmlEventHandler sfml_handler(state_->window, state_->render_settings, state_->app_state);
-                            auto op_state = sfml_handler.connect(FrameReceiver{});
-                            ex::start(op_state);
 
-                            if (!state_->app_state.need_rerender) {
-                                return ex::just() | ex::then([](auto &&) {});
-                            }
+        auto process_frame = ex::on(sfml_sched, ex::just() | ex::let_value([ this, sfml_sched ]() -> stdexec::sender auto {
+            SfmlEventHandler sfml_handler(state_->window, state_->render_settings, state_->app_state);
+            auto op_state = sfml_handler.connect(FrameReceiver{});
+            ex::start(op_state);
 
-                            state_->app_state.need_rerender = false;
+            // if (!state_->app_state.need_rerender) {
+            //     return ex::just(&state_->fb) |  ex::then([this](FrameBuffer*) {});
+            // }
 
-                            return mandelbrot::MakeComputeSender(state_->render_settings, state_->app_state.viewport) |
-                                   render::MakeSfmlDisplaySender(*state_) | ex::then([this]() {
-                                       WaitForFPS fps_waiter(state_->frame_clock, 60);
-                                       fps_waiter();
-                                       return;
-                                   });
-                        }));
+            state_->app_state.need_rerender = false;
 
-        auto repeated_pipeline =
-            process_frame | ex::then([this]() { return state_->app_state.should_exit; }) | exec::repeat_effect_until();
-        ex::sync_wait(std::move(repeated_pipeline));
+            return ex::on(sfml_sched, ex::just(&state_->fb) | 
+                              mandelbrot::MakeComputeSender(state_->render_settings, state_->app_state.viewport) |
+                              render::MakeSfmlDisplaySender(*state_) | ex::then([this](FrameBuffer *fb) {
+                                  WaitForFPS fps_waiter(state_->frame_clock, 60);
+                                  fps_waiter();
+                                  return;
+                              }));
+        }));
+
+        // auto repeated_pipeline = exec::repeat_effect_until(process_frame,
+        //                                                    [this]() -> bool {
+        //     return state_->app_state.should_exit; });
+        while (!state_->app_state.should_exit) {
+            ex::sync_wait(process_frame);
+        }
     }
 
 private:

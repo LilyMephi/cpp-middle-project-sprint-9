@@ -34,13 +34,15 @@ public:
             sf::Event event;
             while (window_.pollEvent(event)) {
                 switch (event.type) {
-                case sf::Event::Closed:
+                case sf::Event::Closed: {
                     state_.should_exit = true;
                     break;
-                case sf::Event::KeyPressed:
+                }
+                case sf::Event::KeyPressed: {
                     HandleKeyPress(event.key);
                     break;
-                case sf::Event::MouseButtonPressed:
+                }
+                case sf::Event::MouseButtonPressed: {
                     if (event.mouseButton.button == sf::Mouse::Left) {
                         state_.left_mouse_pressed = true;
                     } else if (event.mouseButton.button == sf::Mouse::Right) {
@@ -48,13 +50,16 @@ public:
                     }
                     HandleMousePress(event.mouseButton);
                     break;
-                case sf::Event::MouseButtonReleased:
+                }
+                case sf::Event::MouseButtonReleased: {
                     HandleMouseRelease(event.mouseButton);
                     break;
-                case sf::Event::MouseWheelScrolled:
+                }
+                case sf::Event::MouseWheelScrolled: {
                     sf::Vector2i mouse_pos = sf::Mouse::getPosition(window_);
                     HandleAutoZoom();
                     break;
+                }
                 default:
                     break;
                 }
@@ -162,9 +167,8 @@ public:
         return OperationState<std::decay_t<Receiver>>(std::forward<Receiver>(receiver_), window_, render_settings_,
                                                       state_);
     }
-
-    template <class Env>
-    static constexpr auto get_completion_signatures(Env) noexcept {
-        return ex::completion_signatures<ex::set_value_t(), ex::set_stopped_t()>();
-    }
 };
+template <class Env>
+constexpr auto get_completion_signatures(SfmlEventHandler, Env) noexcept {
+    return ex::completion_signatures<ex::set_value_t(), ex::set_stopped_t()>();
+}

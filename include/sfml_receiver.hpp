@@ -9,7 +9,7 @@ struct FrameReceiver {
 
     std::variant<std::monostate, int, std::exception_ptr, ex::set_stopped_t> value_{};
 
-    void set_value(int value) noexcept { value_ = value; }
+    void set_value() noexcept { }
 
     void set_error(std::exception_ptr e) noexcept { value_ = e; }
 
